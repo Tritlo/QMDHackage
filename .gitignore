@@ -1,0 +1,9 @@
+# Downloaded data
+hackage-docs/
+hoogle.tar.gz
+
+# QMD cache and index
+.cache/
+
+# System
+.DS_Store
