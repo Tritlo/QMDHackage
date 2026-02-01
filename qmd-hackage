@@ -47,4 +47,4 @@ if [[ ! -x "$QMD" ]]; then
     exit 1
 fi
 
-exec env XDG_CACHE_HOME="$SCRIPT_DIR/.cache" "$QMD" "$@"
+exec env XDG_CACHE_HOME="$SCRIPT_DIR/.cache" "$QMD" --index hackage "$@"
