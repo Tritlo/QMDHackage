@@ -4,7 +4,5 @@
 # Use qmd from PATH, or fallback to known location
 QMD="${QMD:-$HOME/.bun/bin/qmd}"
 
-# Isolate cache directory for Hackage QMD index
-export XDG_CACHE_HOME="$HOME/Code/Tharkun/QMDHackage/.cache"
-
-exec "$QMD" "$@"
+# Isolate cache directory for Hackage QMD index (only for this command)
+exec env XDG_CACHE_HOME="$HOME/Code/Tharkun/QMDHackage/.cache" "$QMD" "$@"
