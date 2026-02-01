@@ -1,8 +1,50 @@
 #!/usr/bin/env bash
 # Wrapper for searching Hackage documentation with isolated QMD index
 
-# Use qmd from PATH, or fallback to known location
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QMD="${QMD:-$HOME/.bun/bin/qmd}"
 
-# Isolate cache directory for Hackage QMD index (only for this command)
-exec env XDG_CACHE_HOME="$HOME/Code/Tharkun/QMDHackage/.cache" "$QMD" "$@"
+usage() {
+    cat <<EOF
+Usage: qmd-hackage <command> [args...]
+
+Wrapper around qmd with isolated Hackage documentation index.
+
+Commands (passed to qmd):
+  search <query>     Keyword search
+  query <query>      Hybrid search (requires embeddings)
+  vsearch <query>    Semantic similarity search (requires embeddings)
+  get <path>         Get a document
+  ls <collection>    List files in collection
+  status             Show index status
+  embed              Generate vector embeddings
+
+Examples:
+  qmd-hackage search "parse json"
+  qmd-hackage query "monad transformers"
+  qmd-hackage get qmd://hackage/aeson/2.2.3.0/doc/html/aeson.txt
+  qmd-hackage ls hackage
+
+Environment:
+  QMD    Path to qmd binary (default: ~/.bun/bin/qmd)
+EOF
+    exit 0
+}
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    usage
+fi
+
+if [[ $# -eq 0 ]]; then
+    usage
+fi
+
+if [[ ! -x "$QMD" ]]; then
+    echo "Error: qmd not found at $QMD" >&2
+    echo "Install qmd or set QMD environment variable" >&2
+    exit 1
+fi
+
+exec env XDG_CACHE_HOME="$SCRIPT_DIR/.cache" "$QMD" "$@"

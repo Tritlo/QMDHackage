@@ -4,7 +4,7 @@ Searchable QMD index of all Hackage package documentation for semantic search ov
 
 ## Overview
 
-This project creates an isolated QMD index containing documentation for all 16,025 packages on Hackage. The documentation is sourced from Hoogle's text format (Haddock `--hoogle` output), providing clean, structured text with function signatures, types, and module documentation.
+This project creates an isolated QMD index containing documentation for every package on Hackage. The documentation is sourced from Hoogle's text format (Haddock `--hoogle` output), providing clean, structured text with function signatures, types, and module documentation.
 
 ## Features
 
@@ -12,57 +12,91 @@ This project creates an isolated QMD index containing documentation for all 16,0
 - **Isolated database**: Separate from personal QMD collections via `XDG_CACHE_HOME`
 - **Clean format**: Hoogle .txt files (better than scraping HTML)
 - **Semantic search**: Optional vector embeddings for hybrid search
-- **Wrapper script**: `qmd-hackage` for convenient access
+- **Wrapper script**: `qmd-hackage` for convenient, isolated access
+- **Automation-friendly**: Non-interactive mode for CI/scripting
 
 ## Installation
 
 ### Prerequisites
 
-- [QMD](https://github.com/qmd-dev/qmd) installed at `~/.bun/bin/qmd`
-- ~1.2 GB disk space for documentation + index
-- Additional ~2-3 GB if generating embeddings
+- [QMD](https://github.com/nickarora/qmd) installed (default: `~/.bun/bin/qmd`)
+- `curl` for downloading documentation
+- ~2 GB disk space (documentation + index)
+- Additional ~2 GB if generating embeddings
 
-### Setup
+### Quick Start
 
 ```bash
-cd ~/Code/Tharkun/QMDHackage
+git clone <repo-url> && cd QMDHackage
 ./setup.sh
 ```
 
+### Non-Interactive Setup
+
+```bash
+./setup.sh --non-interactive --skip-embeddings
+```
+
+### Setup Options
+
+```
+./setup.sh [OPTIONS]
+
+Options:
+  -h, --help              Show help
+  -n, --non-interactive   Skip all prompts (use defaults)
+  -f, --force-reindex     Force re-indexing even if collection exists
+  -e, --with-embeddings   Generate embeddings without prompting
+  -s, --skip-embeddings   Skip embeddings without prompting
+  -v, --verbose           Verbose output
+
+Environment:
+  QMD                 Path to qmd binary (default: ~/.bun/bin/qmd)
+  NON_INTERACTIVE     Set to 'true' to skip prompts
+```
+
 The setup script will:
-1. Download Hackage Hoogle documentation tarball (119 MB → 852 MB extracted)
-2. Extract 16,025 documentation files
-3. Index all files into isolated QMD database
-4. Optionally generate vector embeddings for semantic search
+1. Download Hackage Hoogle documentation tarball (~119 MB compressed, ~850 MB extracted)
+2. Validate the download integrity
+3. Extract documentation files
+4. Index all files into an isolated QMD database
+5. Optionally generate vector embeddings for semantic search
 
 ## Usage
 
-### Search (keyword-based)
-
 ```bash
+# Keyword search
 ./qmd-hackage search "parse json"
-./qmd-hackage search "monad transformer" -c hackage
-```
 
-### Search (hybrid with embeddings)
-
-After running embeddings (see Setup), use `query` for semantic search:
-
-```bash
+# Semantic search (requires embeddings)
 ./qmd-hackage query "parse json structures"
 ./qmd-hackage vsearch "functional reactive programming"
-```
 
-### Get documentation
-
-```bash
+# Get documentation for a specific package
 ./qmd-hackage get qmd://hackage/aeson/2.2.3.0/doc/html/aeson.txt
+
+# List all indexed packages
+./qmd-hackage ls hackage
+
+# Check index status
+./qmd-hackage status
+
+# Generate embeddings later
+./qmd-hackage embed
+
+# Help
+./qmd-hackage --help
 ```
 
-### List files
+### Discovery Workflow
 
 ```bash
-./qmd-hackage ls hackage
+# 1. Search for packages related to a concept
+./qmd-hackage search "streaming"
+
+# 2. Find the path from search results
+# 3. Read the full documentation
+./qmd-hackage get qmd://hackage/streaming/0.2.4.0/doc/html/streaming.txt
 ```
 
 ## Architecture
@@ -74,24 +108,26 @@ QMDHackage/
 ├── README.md
 ├── setup.sh              # Setup script (download, index, embed)
 ├── qmd-hackage           # Wrapper script for isolated QMD access
-├── .cache/               # Isolated QMD cache (XDG_CACHE_HOME)
+├── .gitignore
+├── .cache/               # Isolated QMD cache [not tracked]
 │   └── qmd/
 │       └── index.sqlite  # Hackage documentation index
-└── hackage-docs/         # Downloaded Hoogle documentation
-    └── {package}/
-        └── {version}/
-            └── doc/html/
-                └── {package}.txt
+├── hackage-docs/         # Downloaded Hoogle documentation [not tracked]
+│   └── {package}/
+│       └── {version}/
+│           └── doc/html/
+│               └── {package}.txt
+└── hoogle.tar.gz         # Downloaded tarball [not tracked]
 ```
 
 ### Database Isolation
 
-The project uses `XDG_CACHE_HOME` to isolate the Hackage index from personal QMD collections:
+The project uses `XDG_CACHE_HOME` to isolate the Hackage index from personal QMD collections. The environment variable is scoped to each QMD invocation only — it is never exported to the shell environment.
 
-- **Personal index**: `~/.cache/qmd/index.sqlite` (vault, clawd, openclaw-history)
-- **Hackage index**: `~/Code/Tharkun/QMDHackage/.cache/qmd/index.sqlite`
+- **Personal index**: `~/.cache/qmd/index.sqlite`
+- **Hackage index**: `<project>/.cache/qmd/index.sqlite`
 
-The `qmd-hackage` wrapper sets `XDG_CACHE_HOME` automatically.
+Both `qmd-hackage` and `setup.sh` resolve paths relative to the script location, so the project is relocatable.
 
 ### Data Source
 
@@ -100,85 +136,96 @@ Documentation is sourced from Hackage's official Hoogle tarball:
 - **URL**: `https://hackage.haskell.org/packages/hoogle.tar.gz`
 - **Format**: Hoogle .txt files (Haddock `--hoogle` output)
 - **Content**: Function signatures, types, module documentation
-- **Coverage**: All packages on Hackage (~16,025 as of 2026-02-01)
+- **Coverage**: All packages on Hackage
 
-## Stats
-
-- **Total files**: 16,025 Hoogle documentation files
-- **Index size**: ~500 MB (without embeddings)
-- **With embeddings**: ~2.5 GB total
-- **Indexed**: 2026-02-01
+> **Note**: The tarball is a point-in-time snapshot. Re-run setup to pick up new packages.
 
 ## Maintenance
 
-### Update documentation
-
-To refresh with latest Hackage packages:
+### Update to Latest Packages
 
 ```bash
-cd ~/Code/Tharkun/QMDHackage
-rm -rf hackage-docs hoogle.tar.gz
-./setup.sh
+rm -f hoogle.tar.gz
+rm -rf hackage-docs
+./setup.sh --force-reindex
 ```
 
-### Re-index
+### Re-index Only (keep existing download)
 
 ```bash
-cd ~/Code/Tharkun/QMDHackage
-XDG_CACHE_HOME="$PWD/.cache" ~/.bun/bin/qmd collection remove hackage
-./setup.sh
+./setup.sh --force-reindex
 ```
 
-## Examples
-
-### Find JSON parsing libraries
+### Generate Embeddings Later
 
 ```bash
-./qmd-hackage query "parse json data structures"
-```
-
-### Search for specific function
-
-```bash
-./qmd-hackage search "parseJSON" -c hackage
-```
-
-### Explore a package
-
-```bash
-./qmd-hackage get qmd://hackage/lens/5.2.3/doc/html/lens.txt
+./qmd-hackage embed
 ```
 
 ## Performance
 
-- **Indexing time**: ~30 seconds for 16,025 files
-- **Embedding time**: ~10-15 minutes (optional, enables semantic search)
-- **Search latency**: <100ms for keyword, <500ms for hybrid
+| Operation | Time | Notes |
+|---|---|---|
+| Download | ~2 min | 119 MB, depends on connection |
+| Extract | ~10 sec | 850 MB on disk |
+| Index | ~30 sec | ~16,000 files |
+| Embed | ~10-15 min | Optional, enables semantic search |
+| Keyword search | <100ms | Available immediately after indexing |
+| Semantic search | <500ms | Requires embeddings |
+
+## Known Limitations
+
+- **Static snapshot**: Documentation reflects Hackage at download time, not live
+- **No incremental updates**: Must re-download entire tarball to get new packages
+- **One version per package**: Hoogle tarball contains only the latest indexed version
+- **Embedding cost**: ~16,000 files × embedding API calls; may hit rate limits
+- **No Haddock HTML**: Only Hoogle text format; no rendered documentation
 
 ## Troubleshooting
 
 ### qmd not found
 
-Ensure QMD is installed at `~/.bun/bin/qmd` or adjust the `QMD` variable in `qmd-hackage`.
+```bash
+# Check if qmd is installed
+~/.bun/bin/qmd --version
+
+# Or specify a custom path
+QMD=/path/to/qmd ./setup.sh
+QMD=/path/to/qmd ./qmd-hackage search "test"
+```
+
+### Corrupted download
+
+```bash
+rm hoogle.tar.gz
+./setup.sh
+```
 
 ### Permission denied
-
-Make scripts executable:
 
 ```bash
 chmod +x qmd-hackage setup.sh
 ```
 
-### Out of space
+### Out of disk space
 
-The project requires ~1.2 GB minimum, ~3.5 GB with embeddings.
+Minimum ~2 GB required. With embeddings: ~4 GB total.
+
+### Embeddings fail or timeout
+
+Run embeddings separately with retries:
+```bash
+./qmd-hackage embed
+```
+
+QMD will resume from where it left off.
 
 ## License
 
-Documentation content is sourced from Hackage and subject to individual package licenses.
+This project (scripts and documentation) is provided as-is. Package documentation content is sourced from Hackage and subject to individual package licenses.
 
 ## See Also
 
-- [QMD](https://github.com/qmd-dev/qmd) - The search tool
-- [Hackage](https://hackage.haskell.org/) - The Haskell package repository
-- [Hoogle](https://hoogle.haskell.org/) - Haskell API search
+- [QMD](https://github.com/nickarora/qmd) — The search tool
+- [Hackage](https://hackage.haskell.org/) — The Haskell package repository
+- [Hoogle](https://hoogle.haskell.org/) — Haskell API search engine
